@@ -19,3 +19,6 @@ deploy/terraform/backend.hcl
 
 # Insurance policies and extracted summaries hold personal data.
 insurance/
+
+# Childcare and authority case files hold personal data.
+childcare/

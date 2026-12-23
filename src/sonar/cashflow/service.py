@@ -154,6 +154,7 @@ def load_dashboard(
     balance = current_balance(conn)
     estimate_date = today if balance is None else balance.as_of
     rows = transactions_with_category(conn)
+    paydays = [day for day in salary_paydays(rows) if day <= estimate_date]
     views = debt_overview(conn, estimate_date)
     payments = list_payments(conn)
     cashflows = meter_cashflows(conn, estimate_date)
@@ -162,9 +163,18 @@ def load_dashboard(
     sources = tuple(source for _, source in labelled)
     remaining = [(view.debt.name, remaining_cents(view)) for view in views]
     utilities = settlement_summaries(conn, estimate_date)
-    fixed_costs = _fixed_costs(sources, rows, category_types, settings.salary_day, estimate_date)
+    fixed_costs = _fixed_costs(
+        sources, rows, category_types, settings.salary_day, estimate_date, paydays
+    )
     minimum, minimum_hint = _bare_minimum(
-        fixed_costs, rows, category_types, settings.salary_day, balance, views, estimate_date
+        fixed_costs,
+        rows,
+        category_types,
+        settings.salary_day,
+        balance,
+        views,
+        estimate_date,
+        paydays,
     )
     board = Dashboard(
         salary_day=settings.salary_day,
@@ -203,7 +213,7 @@ def load_dashboard(
     # The balance already contains everything booked up to its own date, so
     # the forecast covers the cycle that date is in, even when that cycle's
     # payday is already behind today.
-    next_payday = payday.next_payday(estimate_date, settings.salary_day)
+    next_payday = payday.next_payday(estimate_date, settings.salary_day, paydays)
     start = estimate_date + timedelta(days=1)
     end = next_payday - timedelta(days=1)
     window_days = (end - start).days + 1
@@ -240,7 +250,7 @@ def load_dashboard(
         projection=projection,
         light=forecast.traffic_light(projection, settings.overdraft_limit_cents),
         expected_income=income.expected_income(
-            rows, category_types, settings.salary_day, estimate_date
+            rows, category_types, settings.salary_day, estimate_date, paydays
         ),
     )
 
@@ -301,10 +311,11 @@ def _bare_minimum(
     balance: BalanceEntry | None,
     views: list[DebtView],
     estimate_date: date,
+    paydays: list[date],
 ) -> "tuple[BareMinimum | None, Literal['salary_day', 'income', 'lights_on'] | None]":  # noqa: UP037
     if salary_day is None:
         return None, "salary_day"
-    income_cents = cycle_income(rows, category_types, salary_day, estimate_date)
+    income_cents = cycle_income(rows, category_types, salary_day, estimate_date, paydays)
     if income_cents is None:
         return None, groups.INCOME
     until = lights_on.last_known_day(rows, balance.as_of if balance else None)
@@ -345,11 +356,12 @@ def _fixed_costs(
     category_types: dict[str, str],
     salary_day: int | None,
     estimate_date: date,
+    paydays: list[date],
 ) -> FixedCosts:
     costs = forecast.fixed_costs(sources, estimate_date)
     if salary_day is None:
         return costs
-    cycles = forecast.cycle_costs(sources, rows, category_types, salary_day, estimate_date)
+    cycles = forecast.cycle_costs(sources, rows, category_types, salary_day, estimate_date, paydays)
     return replace(costs, cycles=cycles)
 
 

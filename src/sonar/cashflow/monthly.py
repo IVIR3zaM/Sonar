@@ -24,7 +24,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sonar.cashflow.payday import payday_in
+from sonar.cashflow.payday import actual_payday
 from sonar.categorization.groups import (
     FIXED,
     INCOME,
@@ -38,9 +38,6 @@ from sonar.categorization.groups import (
 from sonar.transactions import ParsedTransaction
 
 SALARY = "Salary"
-# How far a real salary payment may land from the promised payday and still
-# count as that salary; paydays are a month apart, so windows never overlap.
-PAYDAY_TOLERANCE = timedelta(days=10)
 # A salary promised after this day of the month is for the next month's budget.
 LAST_SAME_MONTH_SALARY_DAY = 15
 # The page's filter value for payments without a category; category names
@@ -320,8 +317,7 @@ def _transfer_totals(
 def _payday(month: date, salary_day: int, paydays: Sequence[date]) -> date:
     """The day `month`'s salary came in, or the promised day when none is on record yet."""
     paid_in = _previous_month(month) if salary_day > LAST_SAME_MONTH_SALARY_DAY else month
-    promised = payday_in(paid_in.year, paid_in.month, salary_day)
-    return next((day for day in paydays if abs(day - promised) <= PAYDAY_TOLERANCE), promised)
+    return actual_payday(paid_in.year, paid_in.month, salary_day, paydays)
 
 
 def _key(category: str | None) -> str:

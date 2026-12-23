@@ -308,7 +308,9 @@ def test_cycle_costs_worked_example_spans_13_cycles():
         _booking(date(2026, 9, 20), 2000, "refund"),
     ]
 
-    costs = cycle_costs(_cycle_example_sources(), rows, CATEGORY_TYPES, 25, date(2026, 10, 7))
+    costs = cycle_costs(
+        _cycle_example_sources(), rows, CATEGORY_TYPES, 25, date(2026, 10, 7), paydays=()
+    )
 
     def cycle(start, end, kind, booked=0, forecast=0):
         return CycleCost(start, end, kind, booked, forecast)
@@ -336,7 +338,7 @@ def test_cycle_costs_early_payment_in_the_current_cycle_is_not_forecast_again():
     )
     rows = [_booking(date(2026, 10, 8), -100000, "rent")]
 
-    costs = cycle_costs((rent,), rows, CATEGORY_TYPES, 25, date(2026, 10, 9))
+    costs = cycle_costs((rent,), rows, CATEGORY_TYPES, 25, date(2026, 10, 9), paydays=())
 
     current = costs[6]
     assert (current.kind, current.booked_cents, current.forecast_cents) == ("current", 100000, 0)
@@ -350,6 +352,6 @@ def test_cycle_costs_current_cycle_ignores_bookings_after_the_estimate_date():
         _booking(date(2026, 10, 8), -2000, "rent"),
     ]
 
-    costs = cycle_costs((), rows, CATEGORY_TYPES, 25, date(2026, 10, 7))
+    costs = cycle_costs((), rows, CATEGORY_TYPES, 25, date(2026, 10, 7), paydays=())
 
     assert costs[6].booked_cents == 1000

@@ -303,3 +303,37 @@ def test_utilities_is_empty_without_a_current_period(tmp_path):
         body = client.get("/api/dashboard").json()
 
     assert body["utilities"] == []
+
+
+def test_early_salary_moves_dashboard_payday_and_cycles(tmp_path):
+    from sonar.cashflow.store import save_settings, set_manual_balance
+    from tests.cashflow.test_service import _insert_tx, _monthly
+
+    today = date(2026, 12, 23)
+    db_path = tmp_path / "early.db"
+    seed(
+        db_path,
+        '[[category]]\nname = "Salary"\ntype = "income"\n'
+        '[[rule]]\ncategory = "Salary"\ncounterparty = "Employer"\n',
+    )
+    with connect(db_path) as conn:
+        save_settings(conn, 26, -50_000)
+        set_manual_balance(conn, today, 100_000, today)
+        for booked, cents in (
+            ("2026-09-25", 210_000),
+            ("2026-10-26", 200_000),
+            ("2026-11-26", 190_000),
+            ("2026-12-18", 230_000),
+        ):
+            _insert_tx(conn, booked, cents, counterparty="Employer", category="Salary")
+        _insert_tx(conn, "2026-12-20", -5_000, category="Groceries")
+        _monthly(conn, "Rent", 5, 50_000)
+    with TestClient(create_app(db_path, today=lambda: today)) as client:
+        body = client.get("/api/dashboard").json()
+    assert body["payday"] == "2027-01-26"
+    assert body["days_to_payday"] == 34
+    assert body["window_days"] == 33
+    cycles = body["fixed_costs"]["cycles"]
+    assert (cycles[6]["start"], cycles[6]["end"]) == ("2026-12-18", "2027-01-25")
+    assert cycles[5]["end"] == "2026-12-17"
+    assert cycles[7]["start"] == "2027-01-26"

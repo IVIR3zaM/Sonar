@@ -150,11 +150,14 @@ def cycle_costs(
     category_types: dict[str, str],
     salary_day: int,
     estimate_date: date,
+    paydays: Sequence[date],
 ) -> tuple[CycleCost, ...]:
     """Fixed costs per pay cycle: 6 actual, the current and 6 forecast cycles, oldest first."""
-    past = tuple(reversed(payday.complete_cycles(estimate_date, salary_day, ACTUAL_CYCLES)))
-    current = payday.current_cycle(estimate_date, salary_day)
-    ahead = payday.next_cycles(estimate_date, salary_day, FORECAST_CYCLES)
+    past = tuple(
+        reversed(payday.complete_cycles(estimate_date, salary_day, ACTUAL_CYCLES, paydays))
+    )
+    current = payday.current_cycle(estimate_date, salary_day, paydays)
+    ahead = payday.next_cycles(estimate_date, salary_day, FORECAST_CYCLES, paydays)
     debits = _fixed_debits(rows, category_types)
     due = fixed_due(sources, estimate_date + timedelta(days=1), ahead[-1].end)
 

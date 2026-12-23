@@ -83,6 +83,10 @@ def test_previous_payday_looks_back_a_month_when_this_months_is_still_ahead():
     assert previous_payday(date(2026, 8, 3), 1) == date(2026, 7, 31)
 
 
+def test_previous_payday_includes_next_months_weekend_adjusted_payday():
+    assert previous_payday(date(2026, 7, 31), 1) == date(2026, 7, 31)
+
+
 @pytest.mark.parametrize("salary_day", [0, 32])
 def test_previous_payday_rejects_out_of_range_day(salary_day):
     with pytest.raises(ValueError):
@@ -130,3 +134,22 @@ def test_next_cycles_follow_a_weekend_moved_payday():
 
 def test_next_cycles_of_zero_is_empty():
     assert next_cycles(date(2026, 9, 23), 26, 0) == ()
+
+
+def test_booked_salary_controls_cycle_boundaries():
+    from sonar.cashflow.payday import actual_payday, current_cycle, next_payday, previous_payday
+
+    assert actual_payday(2026, 10, 26, [date(2026, 10, 26)]) == date(2026, 10, 26)
+    assert actual_payday(2026, 9, 26, [date(2026, 9, 25)]) == date(2026, 9, 25)
+    assert actual_payday(2026, 12, 26, [date(2026, 12, 14)]) == date(2026, 12, 25)
+    assert next_payday(date(2026, 12, 26), 26) == date(2027, 1, 26)
+    assert current_cycle(date(2026, 12, 26), 26).start == date(2026, 12, 25)
+    late = [date(2026, 12, 28)]
+    assert current_cycle(date(2026, 12, 29), 26, late).start == date(2026, 12, 28)
+    early = [date(2026, 12, 22)]
+    assert actual_payday(2027, 1, 1, early) == date(2026, 12, 22)
+    assert current_cycle(date(2026, 12, 23), 1, early).start == date(2026, 12, 22)
+    # A previous month's late salary can be the next payday in this month.
+    assert next_payday(date(2027, 1, 1), 26, [date(2027, 1, 4)]) == date(2027, 1, 4)
+    # A following month's early salary can be the previous payday in this month.
+    assert previous_payday(date(2026, 12, 23), 1, early) == date(2026, 12, 22)

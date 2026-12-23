@@ -112,12 +112,12 @@ def test_cycle_income_sums_all_income_credits_in_shifted_complete_cycles():
         _row(date(2026, 6, 17), 1),
     ]
     types = {"Salary": "income", "Other income": "income", "Transfer": "transfer"}
-    assert cycle_income(iter(rows), types, 25, date(2026, 10, 7)) == 310_000
+    assert cycle_income(iter(rows), types, 25, date(2026, 10, 7), paydays=()) == 310_000
 
 
 @pytest.mark.parametrize("rows", [[], [_row(date(2026, 8, 23), -100)]])
 def test_cycle_income_without_positive_complete_cycle_returns_none(rows):
-    assert cycle_income(rows, {"Salary": "income"}, 25, ESTIMATE_DATE) is None
+    assert cycle_income(rows, {"Salary": "income"}, 25, ESTIMATE_DATE, paydays=()) is None
 
 
 @pytest.mark.parametrize(
@@ -126,3 +126,26 @@ def test_cycle_income_without_positive_complete_cycle_returns_none(rows):
 def test_occasional_average_uses_latest_three_months_and_rounds_half_up(amounts, expected):
     months = [SimpleNamespace(occasional_cents=amount) for amount in amounts]
     assert occasional_per_month(months) == expected
+
+
+def test_early_salary_uses_three_completed_booked_cycles():
+    import sqlite3
+
+    from sonar.cashflow.service import transactions_with_category
+    from sonar.db import MIGRATIONS_DIR, apply_migrations
+    from tests.cashflow.test_service import _insert_tx
+
+    with sqlite3.connect(":memory:") as conn:
+        apply_migrations(conn, MIGRATIONS_DIR)
+        paydays = []
+        for booked, cents in (
+            ("2026-09-25", 210_000),
+            ("2026-10-26", 200_000),
+            ("2026-11-26", 190_000),
+            ("2026-12-18", 230_000),
+        ):
+            _insert_tx(conn, booked, cents, counterparty="Employer", category="Salary")
+            paydays.append(date.fromisoformat(booked))
+        rows = transactions_with_category(conn)
+    result = cycle_income(rows, {"Salary": "income"}, 26, date(2026, 12, 23), paydays)
+    assert result == 190_000

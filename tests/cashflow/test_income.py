@@ -30,7 +30,7 @@ def _monthly_allowance(amount_cents: int = 25500):
 
 
 def _expected(rows) -> ExpectedIncome | None:
-    return expected_income(rows, TYPES, SALARY_DAY, ESTIMATE_DATE)
+    return expected_income(rows, TYPES, SALARY_DAY, ESTIMATE_DATE, paydays=())
 
 
 def test_worked_example_adds_lowest_salary_and_recurring_income():
@@ -113,3 +113,26 @@ def test_no_salary_credits_gives_none_even_with_recurring_income():
 
 def test_no_rows_gives_none():
     assert _expected([]) is None
+
+
+def test_early_salary_uses_three_completed_booked_cycles():
+    import sqlite3
+
+    from sonar.cashflow.service import transactions_with_category
+    from sonar.db import MIGRATIONS_DIR, apply_migrations
+    from tests.cashflow.test_service import _insert_tx
+
+    with sqlite3.connect(":memory:") as conn:
+        apply_migrations(conn, MIGRATIONS_DIR)
+        paydays = []
+        for booked, cents in (
+            ("2026-09-25", 210_000),
+            ("2026-10-26", 200_000),
+            ("2026-11-26", 190_000),
+            ("2026-12-18", 230_000),
+        ):
+            _insert_tx(conn, booked, cents, counterparty="Employer", category="Salary")
+            paydays.append(date.fromisoformat(booked))
+        rows = transactions_with_category(conn)
+    result = expected_income(rows, {"Salary": "income"}, 26, date(2026, 12, 23), paydays)
+    assert result.salary_cents == 190_000

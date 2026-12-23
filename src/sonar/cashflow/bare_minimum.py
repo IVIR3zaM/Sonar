@@ -45,7 +45,11 @@ class BareMinimum:
 
 
 def cycle_income(
-    rows: Iterable[Row], category_types: dict[str, str], salary_day: int, estimate_date: date
+    rows: Iterable[Row],
+    category_types: dict[str, str],
+    salary_day: int,
+    estimate_date: date,
+    paydays: Sequence[date],
 ) -> int | None:
     """Lowest positive income total across three complete, salary-shifted cycles."""
     credits = [
@@ -58,7 +62,7 @@ def cycle_income(
         sum(
             cents for booked, cents in credits if cycle.start - shift <= booked <= cycle.end - shift
         )
-        for cycle in complete_cycles(estimate_date, salary_day, 3)
+        for cycle in complete_cycles(estimate_date, salary_day, 3, paydays)
     )
     return min((total for total in totals if total > 0), default=None)
 

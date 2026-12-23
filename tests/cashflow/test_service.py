@@ -1259,3 +1259,44 @@ def test_an_ended_period_without_a_settled_amount_or_usage_adds_nothing(
     board = load_dashboard(conn, CATEGORY_TYPES, TODAY)
 
     assert (board.due, board.inflows, board.expected_cents) == ([], [], 100_000)
+
+
+def test_early_booked_salary_starts_every_dashboard_cycle(conn):
+    today = date(2026, 12, 23)
+    save_settings(conn, 26, -50_000)
+    set_manual_balance(conn, today, 100_000, today)
+    for booked, cents in (
+        ("2026-09-25", 210_000),
+        ("2026-10-26", 200_000),
+        ("2026-11-26", 190_000),
+        ("2026-12-18", 230_000),
+    ):
+        _insert_tx(conn, booked, cents, counterparty="Employer", category="Salary")
+    _insert_tx(conn, "2026-12-20", -5_000, category="Groceries")
+    _monthly(conn, "Rent", 5, 50_000)
+    board = load_dashboard(conn, CATEGORY_TYPES, today)
+    assert board.payday == date(2027, 1, 26)
+    assert board.days_to_payday == 34
+    assert board.window_days == 33
+    assert board.due == [DueItem("Rent", date(2027, 1, 5), 50_000)]
+    assert board.inflows == []
+    assert board.expected_income.salary_cents == 190_000
+    cycles = board.fixed_costs.cycles
+    assert (cycles[6].start, cycles[6].end) == (date(2026, 12, 18), date(2027, 1, 25))
+    assert cycles[5].end == date(2026, 12, 17)
+    assert cycles[7].start == date(2027, 1, 26)
+    monthly = load_monthly(conn, CATEGORY_TYPES, today, None)
+    assert (monthly.spending.period.start, monthly.spending.period.end) == (
+        date(2026, 12, 18),
+        date(2027, 1, 25),
+    )
+    assert monthly.upcoming.end == date(2027, 1, 25)
+
+
+def test_salary_booked_after_estimate_date_does_not_move_dashboard_cycles(conn):
+    save_settings(conn, 26, -50_000)
+    set_manual_balance(conn, date(2026, 12, 23), 100_000, date(2026, 12, 29))
+    _insert_tx(conn, "2026-12-28", 230_000, category="Salary")
+    board = load_dashboard(conn, CATEGORY_TYPES, date(2026, 12, 29))
+    assert board.payday == date(2026, 12, 25)
+    assert board.fixed_costs.cycles[6].start == date(2026, 11, 26)
